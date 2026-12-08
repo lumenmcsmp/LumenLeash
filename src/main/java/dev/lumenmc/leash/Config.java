@@ -42,7 +42,8 @@ public final class Config {
         try {
             if (Files.exists(file)) c = GSON.fromJson(Files.readString(file), Config.class);
         } catch (Exception e) {
-            System.err.println("[LumenLeash] bad config, using defaults: " + e);
+            System.err.println("[LumenLeash] bad config, using defaults and leaving the file as it is: " + e);
+            return new Config();
         }
         if (c == null) c = new Config();
         try {

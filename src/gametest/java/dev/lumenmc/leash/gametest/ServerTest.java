@@ -60,8 +60,11 @@ public class ServerTest implements ModInitializer {
             if (!phase2Started) {
                 phase2Started = true;
                 phase1(server);
-            } else if (++phase2Tick >= 10) {
+            } else if (++phase2Tick == 10) {
                 phase2(server);
+                lifecycleSetup(server);
+            } else if (phase2Tick >= 160) {
+                lifecycleCheck(server);
                 finish(server);
             }
         } catch (Throwable t) {
@@ -192,5 +195,100 @@ public class ServerTest implements ModInitializer {
         ServerLevel level = server.overworld();
         check(!farVillager.isLeashed(), "walking away snaps the leash");
         check(leads(level) == 1, "snapped lead drops as exactly one item (" + leads(level) + ")");
+    }
+
+    private Mob trader, doomed, reloaded, zombified, riding, offTied, traveller;
+
+    private LeashFenceKnotEntity tie(ServerLevel level, Mob m, int x, int z) {
+        BlockPos fence = new BlockPos(x, -60, z);
+        level.setBlock(fence, Blocks.OAK_FENCE.defaultBlockState(), 3);
+        LeashFenceKnotEntity knot = LeashFenceKnotEntity.getOrCreateKnot(level, fence);
+        m.setPos(x + 1.5, -60, z + 0.5);
+        m.setLeashedTo(knot, true);
+        return knot;
+    }
+
+    private int leadsNear(ServerLevel level, int x, int z) {
+        int n = 0;
+        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, new AABB(x - 1.5, -64, z - 1.5, x + 3.5, -50, z + 2.5)))
+            if (e.getItem().is(Items.LEAD)) n += e.getItem().getCount();
+        return n;
+    }
+
+    private void lifecycleSetup(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        clearItems(level);
+
+        // wandering trader whose time runs out while tied
+        trader = spawn(level, EntityTypes.WANDERING_TRADER, 0);
+        tie(level, trader, 2, 2);
+        ((net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader) trader).setDespawnDelay(5);
+
+        doomed = spawn(level, EntityTypes.VILLAGER, 0);
+        tie(level, doomed, 7, 2);
+        doomed.kill(level);
+
+        // chunk unload/reload: save, discard, load a fresh copy
+        Mob before = spawn(level, EntityTypes.VILLAGER, 0);
+        tie(level, before, 12, 2);
+        var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+        before.saveWithoutId(out);
+        before.discard();
+        reloaded = EntityTypes.VILLAGER.create(level, EntitySpawnReason.LOAD);
+        reloaded.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), out.buildResult()));
+        level.addFreshEntity(reloaded);
+
+        // zombified, then cured: the lead follows the mob, never duplicated
+        var v = spawn(level, EntityTypes.VILLAGER, 0);
+        tie(level, v, 2, 8);
+        Mob zombie = spawn(level, EntityTypes.ZOMBIE, 0);
+        zombie.setPos(14.5, -60, 14.5);
+        ((net.minecraft.world.entity.monster.zombie.Zombie) zombie).convertVillagerToZombieVillager(level, v);
+        zombie.discard();
+        var zv = level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.ZombieVillager.class, new AABB(0, -64, 6, 8, -50, 11));
+        check(zv.size() == 1 && zv.get(0).isLeashed(), "zombified villager keeps the lead");
+        zv.get(0).setNoAi(true);
+        zombified = zv.get(0).convertTo(EntityTypes.VILLAGER, net.minecraft.world.entity.ConversionParams.single(zv.get(0), false, false), x -> {});
+
+        riding = spawn(level, EntityTypes.VILLAGER, 0);
+        tie(level, riding, 7, 8);
+        var cart = EntityTypes.MINECART.create(level, EntitySpawnReason.COMMAND);
+        cart.setPos(8.5, -60, 8.5);
+        level.addFreshEntity(cart);
+        riding.startRiding(cart);
+
+        offTied = spawn(level, EntityTypes.VILLAGER, 0);
+        LeashFenceKnotEntity knot = tie(level, offTied, 12, 8);
+        Config.get().villagers = false;
+        give(new ItemStack(Items.SHEARS));
+        check(knot.interact(player, HAND, Vec3.ZERO).consumesAction() && !offTied.isLeashed(), "config off: shears still free a villager tied earlier");
+        Config.get().villagers = true;
+
+        // through to another dimension
+        ServerLevel nether = server.getLevel(net.minecraft.world.level.Level.NETHER);
+        nether.setChunkForced(0, 0, true);
+        nether.getChunk(0, 0);
+        for (BlockPos p : BlockPos.betweenClosed(3, 99, 3, 13, 103, 13)) {
+            boolean shell = p.getY() == 99 || p.getX() == 3 || p.getX() == 13 || p.getZ() == 3 || p.getZ() == 13;
+            nether.setBlock(p, (shell ? Blocks.STONE : Blocks.AIR).defaultBlockState(), 3);
+        }
+        Mob go = spawn(level, EntityTypes.VILLAGER, 0);
+        tie(level, go, 2, 13);
+        traveller = (Mob) go.teleport(new net.minecraft.world.level.portal.TeleportTransition(
+                nether, new Vec3(8.5, 100, 8.5), Vec3.ZERO, 0, 0, net.minecraft.world.level.portal.TeleportTransition.DO_NOTHING));
+    }
+
+    private void lifecycleCheck(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        check(trader.isRemoved(), "trader despawned");
+        check(leadsNear(level, 2, 2) == 1, "despawning trader gives the lead back once (" + leadsNear(level, 2, 2) + ")");
+        check(leadsNear(level, 7, 2) == 1, "villager killed while tied drops one lead (" + leadsNear(level, 7, 2) + ")");
+        check(reloaded.getLeashHolder() instanceof LeashFenceKnotEntity && leadsNear(level, 12, 2) == 0, "reload keeps the villager tied, no extra lead");
+        check(zombified.getLeashHolder() instanceof LeashFenceKnotEntity && leadsNear(level, 2, 8) == 0, "cured villager keeps the same lead, nothing dropped");
+        check(riding.isPassenger() && !riding.isLeashed() && leadsNear(level, 7, 8) == 1, "boarding a minecart drops one lead (" + leadsNear(level, 7, 8) + ")");
+        ServerLevel nether = server.getLevel(net.minecraft.world.level.Level.NETHER);
+        int there = nether.getEntitiesOfClass(ItemEntity.class, new AABB(0, 90, 0, 16, 110, 16), e -> e.getItem().is(Items.LEAD)).size();
+        check(traveller != null && !traveller.isLeashed() && there + leadsNear(level, 2, 13) == 1,
+                "changing dimension returns exactly one lead (nether " + there + ", overworld " + leadsNear(level, 2, 13) + ", ticks " + (traveller == null ? -1 : traveller.tickCount) + ")");
     }
 }

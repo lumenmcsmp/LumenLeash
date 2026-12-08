@@ -31,7 +31,7 @@ class ConfigTest {
     }
 
     @Test
-    void emptyOrBrokenFileGivesDefaultsAndIsRewritten(@TempDir Path dir) throws Exception {
+    void missingFileIsCreatedAndBrokenFileGivesDefaults(@TempDir Path dir) throws Exception {
         Path f = dir.resolve("config").resolve("lumenleash.json");
         Config c = Config.load(f);
         assertTrue(c.villagers && c.wanderingTrader);
@@ -40,5 +40,14 @@ class ConfigTest {
         assertTrue(Config.load(f).villagers);
         Files.writeString(f, "{\"villagers\":false,\"wanderingTrader\":true}");
         assertFalse(Config.load(f).villagers);
+    }
+
+    @Test
+    void brokenFileIsLeftUntouched(@TempDir Path dir) throws Exception {
+        Path f = dir.resolve("lumenleash.json");
+        String typo = "{\"villagers\": false \"wanderingTrader\": false}";
+        Files.writeString(f, typo);
+        assertTrue(Config.load(f).villagers);
+        assertEquals(typo, Files.readString(f));
     }
 }

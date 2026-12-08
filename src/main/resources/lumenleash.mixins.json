@@ -3,7 +3,8 @@
   "package": "dev.lumenmc.leash.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "AbstractVillagerMixin"
+    "AbstractVillagerMixin",
+    "WanderingTraderMixin"
   ],
   "injectors": {
     "defaultRequire": 1
