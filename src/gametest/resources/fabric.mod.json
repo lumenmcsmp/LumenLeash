@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "lumenleash-gametest",
+  "version": "1.0.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.lumenmc.leash.gametest.ServerTest"]
+  },
+  "depends": {"lumenleash": "*"}
+}

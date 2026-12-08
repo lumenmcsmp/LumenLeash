@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "lumenleash",
+  "version": "${version}",
+  "name": "LumenLeash",
+  "description": "Lets villagers and wandering traders be leashed. Server-side only, vanilla clients draw the lead.\n\nReport issues to: https://github.com/lumenmcsmp/LumenLeash/issues",
+  "authors": [
+    "LumenMC"
+  ],
+  "contact": {
+    "homepage": "https://github.com/lumenmcsmp/LumenLeash",
+    "sources": "https://github.com/lumenmcsmp/LumenLeash",
+    "issues": "https://github.com/lumenmcsmp/LumenLeash/issues"
+  },
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": {
+    "main": [
+      "dev.lumenmc.leash.LumenLeash"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.3-",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "mixins": [
+    "lumenleash.mixins.json"
+  ],
+  "icon": "assets/lumenleash/icon.png"
+}
